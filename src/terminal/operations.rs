@@ -14,18 +14,6 @@ const TERMINAL_SCRIPT: &str = r#"tell application "Terminal"
         do script "{}"
     end tell"#;
 
-const GHOSTTY_SCRIPT: &str = r#"try
-        tell application "Ghostty"
-            activate
-            delay 0.5
-        end tell
-        tell application "System Events"
-            keystroke "{}"
-            keystroke return
-        end tell
-    on error errMsg
-        error "Failed to launch Ghostty: " & errMsg
-    end try"#;
 
 #[cfg(target_os = "macos")]
 pub fn detect_terminal() -> Result<TerminalType, TerminalError> {
@@ -81,11 +69,20 @@ pub fn build_spawn_command(config: &SpawnConfig) -> Result<Vec<String>, Terminal
             "-e".to_string(),
             TERMINAL_SCRIPT.replace("{}", &applescript_escape(&cd_command)),
         ]),
-        TerminalType::Ghostty => Ok(vec![
-            "osascript".to_string(),
-            "-e".to_string(),
-            GHOSTTY_SCRIPT.replace("{}", &applescript_escape(&cd_command)),
-        ]),
+        TerminalType::Ghostty => {
+            // Use Ghostty's direct execution mode (fixed in Ghostty 1.2.0)
+            // The direct: prefix ensures execvpe() execution without shell expansion
+            let shell_command = format!(
+                "cd {} && {}",
+                shell_escape(&config.working_directory.display().to_string()),
+                config.command
+            );
+            Ok(vec![
+                "ghostty".to_string(),
+                "-e".to_string(),
+                format!("direct:sh -c {}", shell_escape(&shell_command)),
+            ])
+        }
         TerminalType::Native => {
             // Use system default (detect and delegate)
             let detected = detect_terminal()?;
@@ -192,6 +189,39 @@ mod tests {
         assert_eq!(command[0], "osascript");
         assert!(command[2].contains("Terminal"));
         assert!(command[2].contains("kiro-cli"));
+    }
+
+    #[test]
+    fn test_build_spawn_command_ghostty() {
+        let config = SpawnConfig::new(
+            TerminalType::Ghostty,
+            std::env::current_dir().unwrap(),
+            "claude".to_string(),
+        );
+
+        let result = build_spawn_command(&config);
+        assert!(result.is_ok());
+
+        let command = result.unwrap();
+        assert_eq!(command[0], "ghostty");
+        assert_eq!(command[1], "-e");
+        assert!(command[2].starts_with("direct:"));
+        assert!(command[2].contains("claude"));
+    }
+
+    #[test]
+    fn test_build_spawn_command_ghostty_with_spaces() {
+        let config = SpawnConfig::new(
+            TerminalType::Ghostty,
+            std::env::current_dir().unwrap(),
+            "kiro-cli chat --verbose".to_string(),
+        );
+
+        let result = build_spawn_command(&config);
+        assert!(result.is_ok());
+
+        let command = result.unwrap();
+        assert!(command[2].contains("kiro-cli chat --verbose"));
     }
 
     #[test]
