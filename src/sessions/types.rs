@@ -1,11 +1,16 @@
 use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
+use crate::build::types::BuildStatus;
 
 fn default_port_start() -> u16 { 0 }
 fn default_port_end() -> u16 { 0 }
 fn default_port_count() -> u16 { 0 }
 fn default_command() -> String { String::default() }
 fn default_last_activity() -> Option<String> { None }
+fn default_build_status() -> Option<BuildStatus> { None }
+fn default_build_start_time() -> Option<String> { None }
+fn default_build_duration_ms() -> Option<u64> { None }
+fn default_last_build_exit_code() -> Option<i32> { None }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Session {
@@ -50,14 +55,47 @@ pub struct Session {
     pub command: String,
 
     /// Timestamp of last detected activity for health monitoring.
-    /// 
+    ///
     /// This tracks when the session was last active for health status calculation.
     /// Used by the health monitoring system to distinguish between Idle, Stuck, and Crashed states.
     /// Initially set to session creation time, updated by activity monitoring.
-    /// 
+    ///
     /// Format: RFC3339 timestamp string (e.g., "2024-01-01T12:00:00Z")
     #[serde(default = "default_last_activity")]
     pub last_activity: Option<String>,
+
+    /// Current build status for this session.
+    ///
+    /// Tracks the state of the most recent build execution:
+    /// - NotStarted: No build has been started yet
+    /// - InProgress: A build is currently executing
+    /// - Succeeded: Last build completed successfully
+    /// - Failed: Last build failed
+    /// - Timeout: Last build exceeded timeout duration
+    ///
+    /// None for sessions created before build monitoring was implemented.
+    #[serde(default = "default_build_status")]
+    pub current_build_status: Option<BuildStatus>,
+
+    /// Timestamp when the current/last build started.
+    ///
+    /// Format: RFC3339 timestamp string (e.g., "2024-01-01T12:00:00Z")
+    /// None if no build has been started.
+    #[serde(default = "default_build_start_time")]
+    pub build_start_time: Option<String>,
+
+    /// Duration of the last completed build in milliseconds.
+    ///
+    /// None if no build has completed or if build is currently in progress.
+    #[serde(default = "default_build_duration_ms")]
+    pub build_duration_ms: Option<u64>,
+
+    /// Exit code from the last completed build.
+    ///
+    /// Typically 0 for success, non-zero for failure.
+    /// None if no build has completed.
+    #[serde(default = "default_last_build_exit_code")]
+    pub last_build_exit_code: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -116,11 +154,16 @@ mod tests {
             process_start_time: None,
             command: "claude-code".to_string(),
             last_activity: Some("2024-01-01T00:00:00Z".to_string()),
+            current_build_status: None,
+            build_start_time: None,
+            build_duration_ms: None,
+            last_build_exit_code: None,
         };
 
         assert_eq!(session.branch, "branch");
         assert_eq!(session.status, SessionStatus::Active);
         assert_eq!(session.command, "claude-code");
+        assert!(session.current_build_status.is_none());
     }
 
     #[test]
@@ -169,5 +212,67 @@ mod tests {
 
         assert_eq!(validated.name, "test");
         assert_eq!(validated.command, "echo hello");
+    }
+
+    #[test]
+    fn test_session_build_fields_backward_compatibility() {
+        // Test that sessions without build fields can be deserialized
+        let json_without_build_fields = r#"{
+            "id": "test/branch",
+            "project_id": "test",
+            "branch": "branch",
+            "worktree_path": "/tmp/test",
+            "agent": "claude",
+            "status": "Active",
+            "created_at": "2024-01-01T00:00:00Z",
+            "port_range_start": 3000,
+            "port_range_end": 3009,
+            "port_count": 10,
+            "process_id": null,
+            "process_name": null,
+            "process_start_time": null,
+            "command": "claude-code",
+            "last_activity": "2024-01-01T00:00:00Z"
+        }"#;
+
+        let session: Session = serde_json::from_str(json_without_build_fields).unwrap();
+        assert_eq!(session.current_build_status, None);
+        assert_eq!(session.build_start_time, None);
+        assert_eq!(session.build_duration_ms, None);
+        assert_eq!(session.last_build_exit_code, None);
+    }
+
+    #[test]
+    fn test_session_with_build_fields_serialization() {
+        let session = Session {
+            id: "test/branch".to_string(),
+            project_id: "test".to_string(),
+            branch: "branch".to_string(),
+            worktree_path: PathBuf::from("/tmp/test"),
+            agent: "claude".to_string(),
+            status: SessionStatus::Active,
+            created_at: "2024-01-01T00:00:00Z".to_string(),
+            port_range_start: 3000,
+            port_range_end: 3009,
+            port_count: 10,
+            process_id: Some(12345),
+            process_name: Some("claude-code".to_string()),
+            process_start_time: Some(1704067200),
+            command: "claude-code".to_string(),
+            last_activity: Some("2024-01-01T00:00:00Z".to_string()),
+            current_build_status: Some(BuildStatus::Succeeded),
+            build_start_time: Some("2024-01-01T10:00:00Z".to_string()),
+            build_duration_ms: Some(300000),
+            last_build_exit_code: Some(0),
+        };
+
+        // Serialize and deserialize
+        let json = serde_json::to_string(&session).unwrap();
+        let deserialized: Session = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(deserialized.current_build_status, Some(BuildStatus::Succeeded));
+        assert_eq!(deserialized.build_start_time, Some("2024-01-01T10:00:00Z".to_string()));
+        assert_eq!(deserialized.build_duration_ms, Some(300000));
+        assert_eq!(deserialized.last_build_exit_code, Some(0));
     }
 }

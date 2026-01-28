@@ -19,6 +19,47 @@ pub fn log_app_error(error: &dyn std::error::Error) {
     );
 }
 
+pub fn log_build_started(build_id: &str, session_id: &str, command: &str) {
+    info!(
+        event = "build.started",
+        build_id = build_id,
+        session_id = session_id,
+        command = command,
+        timestamp = chrono::Utc::now().to_rfc3339()
+    );
+}
+
+pub fn log_build_completed(build_id: &str, session_id: &str, duration_ms: u64, exit_code: i32) {
+    let status = if exit_code == 0 { "succeeded" } else { "failed" };
+    info!(
+        event = "build.completed",
+        build_id = build_id,
+        session_id = session_id,
+        duration_ms = duration_ms,
+        exit_code = exit_code,
+        status = status
+    );
+}
+
+pub fn log_build_failed(build_id: &str, session_id: &str, error: &str, exit_code: Option<i32>) {
+    error!(
+        event = "build.failed",
+        build_id = build_id,
+        session_id = session_id,
+        error = error,
+        exit_code = exit_code
+    );
+}
+
+pub fn log_build_stage_timing(build_id: &str, stage: &str, duration_ms: u64) {
+    info!(
+        event = "build.stage_completed",
+        build_id = build_id,
+        stage = stage,
+        duration_ms = duration_ms
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
