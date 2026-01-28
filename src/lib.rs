@@ -5,6 +5,7 @@ pub mod files;
 pub mod git;
 pub mod health;
 pub mod process;
+pub mod ralph;
 pub mod sessions;
 pub mod terminal;
 
