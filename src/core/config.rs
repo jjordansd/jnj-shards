@@ -61,6 +61,57 @@ pub struct ShardsConfig {
     pub agents: HashMap<String, AgentSettings>,
     #[serde(default)]
     pub include_patterns: Option<IncludeConfig>,
+    #[serde(default)]
+    pub build: BuildConfig,
+}
+
+/// Configuration for build execution monitoring.
+///
+/// Controls build history retention, metrics collection, and display preferences.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildConfig {
+    /// Number of days to retain build execution records before cleanup.
+    ///
+    /// Default: 30 days
+    #[serde(default = "default_retention_days")]
+    pub history_retention_days: u64,
+
+    /// Whether to collect resource metrics (CPU, memory) during builds.
+    ///
+    /// Default: true
+    #[serde(default = "default_true")]
+    pub track_metrics: bool,
+
+    /// Whether to display progress indicators during build execution.
+    ///
+    /// Default: true
+    #[serde(default = "default_true")]
+    pub progress_indicators: bool,
+
+    /// Whether to automatically detect and monitor cargo commands.
+    ///
+    /// Default: true
+    #[serde(default = "default_true")]
+    pub auto_monitor_cargo: bool,
+}
+
+fn default_retention_days() -> u64 {
+    30
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for BuildConfig {
+    fn default() -> Self {
+        Self {
+            history_retention_days: 30,
+            track_metrics: true,
+            progress_indicators: true,
+            auto_monitor_cargo: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

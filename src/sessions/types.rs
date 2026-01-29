@@ -58,6 +58,20 @@ pub struct Session {
     /// Format: RFC3339 timestamp string (e.g., "2024-01-01T12:00:00Z")
     #[serde(default = "default_last_activity")]
     pub last_activity: Option<String>,
+
+    /// ID of the most recent build execution for this session.
+    ///
+    /// Used to quickly access the latest build status without scanning the build history directory.
+    /// Updated whenever a build completes within this session.
+    #[serde(default)]
+    pub last_build_id: Option<String>,
+
+    /// Path to the directory storing build execution history for this session.
+    ///
+    /// Typically set to `~/.shards/builds/<session_id>/` during session creation.
+    /// All build execution records are stored as JSON files in this directory.
+    #[serde(default)]
+    pub build_history_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -116,6 +130,8 @@ mod tests {
             process_start_time: None,
             command: "claude-code".to_string(),
             last_activity: Some("2024-01-01T00:00:00Z".to_string()),
+            last_build_id: None,
+            build_history_path: None,
         };
 
         assert_eq!(session.branch, "branch");
@@ -145,6 +161,8 @@ mod tests {
 
         let session: Session = serde_json::from_str(json_without_last_activity).unwrap();
         assert_eq!(session.last_activity, None);
+        assert_eq!(session.last_build_id, None);
+        assert_eq!(session.build_history_path, None);
         assert_eq!(session.branch, "branch");
     }
 
