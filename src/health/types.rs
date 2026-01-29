@@ -17,6 +17,20 @@ pub struct HealthMetrics {
     pub last_activity: Option<String>,
     pub status: HealthStatus,
     pub status_icon: String,
+
+    /// Status of the most recent build execution.
+    ///
+    /// Provides visibility into build health as part of overall shard health monitoring.
+    /// None if no builds have been executed or build monitoring is not available.
+    #[serde(default)]
+    pub last_build_status: Option<crate::build::BuildStatus>,
+
+    /// Duration of the most recent build execution in milliseconds.
+    ///
+    /// Used to identify slow builds and performance regressions.
+    /// None if no builds have completed or timing data is unavailable.
+    #[serde(default)]
+    pub last_build_duration_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
