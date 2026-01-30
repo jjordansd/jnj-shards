@@ -22,6 +22,12 @@ pub enum HealthError {
         #[from]
         source: std::io::Error,
     },
+
+    #[error("Monitoring service error: {message}")]
+    MonitoringError { message: String },
+
+    #[error("WebSocket server error: {message}")]
+    WebSocketError { message: String },
 }
 
 impl ShardsError for HealthError {
@@ -31,6 +37,8 @@ impl ShardsError for HealthError {
             HealthError::SessionError { .. } => "HEALTH_SESSION_ERROR",
             HealthError::ProcessError { .. } => "HEALTH_PROCESS_ERROR",
             HealthError::IoError { .. } => "HEALTH_IO_ERROR",
+            HealthError::MonitoringError { .. } => "HEALTH_MONITORING_ERROR",
+            HealthError::WebSocketError { .. } => "HEALTH_WEBSOCKET_ERROR",
         }
     }
 

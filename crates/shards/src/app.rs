@@ -148,6 +148,55 @@ pub fn build_cli() -> Command {
                         .default_value("5")
                 )
         )
+        .subcommand(
+            Command::new("monitor")
+                .about("Start real-time monitoring dashboard")
+                .arg(
+                    Arg::new("websocket-port")
+                        .long("websocket-port")
+                        .help("WebSocket server port for real-time updates")
+                        .value_parser(clap::value_parser!(u16))
+                        .default_value("8080")
+                )
+                .arg(
+                    Arg::new("update-interval")
+                        .long("update-interval")
+                        .help("Update interval in milliseconds")
+                        .value_parser(clap::value_parser!(u64))
+                        .default_value("1000")
+                )
+        )
+        .subcommand(
+            Command::new("export")
+                .about("Export health metrics to file")
+                .arg(
+                    Arg::new("output")
+                        .help("Output file path")
+                        .required(true)
+                        .index(1)
+                )
+                .arg(
+                    Arg::new("format")
+                        .long("format")
+                        .short('f')
+                        .help("Export format")
+                        .value_parser(["json", "csv"])
+                        .default_value("json")
+                )
+                .arg(
+                    Arg::new("history")
+                        .long("history")
+                        .help("Export historical data instead of current snapshot")
+                        .action(clap::ArgAction::SetTrue)
+                )
+                .arg(
+                    Arg::new("days")
+                        .long("days")
+                        .help("Number of days of history to export (default: 7)")
+                        .value_parser(clap::value_parser!(u64))
+                        .default_value("7")
+                )
+        )
 }
 
 #[allow(dead_code)]

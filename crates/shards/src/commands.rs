@@ -36,6 +36,8 @@ pub fn run_command(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error
         Some(("status", sub_matches)) => handle_status_command(sub_matches),
         Some(("cleanup", sub_matches)) => handle_cleanup_command(sub_matches),
         Some(("health", sub_matches)) => handle_health_command(sub_matches),
+        Some(("monitor", sub_matches)) => handle_monitor_command(sub_matches),
+        Some(("export", sub_matches)) => handle_export_command(sub_matches),
         _ => {
             error!(event = "cli.command_unknown");
             Err("Unknown command".into())
@@ -582,6 +584,75 @@ fn print_single_shard_health(shard: &health::ShardHealth) {
     }
 
     println!("└─────────────────────────────────────────────────────────────┘");
+}
+
+fn handle_monitor_command(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>> {
+    let websocket_port = matches.get_one::<u16>("websocket-port").copied().unwrap_or(8080);
+    let update_interval = matches.get_one::<u64>("update-interval").copied().unwrap_or(1000);
+
+    info!(
+        event = "cli.monitor_started",
+        websocket_port = websocket_port,
+        update_interval = update_interval
+    );
+
+    // Create monitoring configuration
+    let config = shards_core::monitoring::MonitoringConfig {
+        websocket_port,
+        update_interval_ms: update_interval,
+        enable_alerts: true,
+        history_retention_hours: 24,
+    };
+
+    // Start monitoring dashboard
+    let rt = tokio::runtime::Runtime::new()?;
+    rt.block_on(async {
+        let mut dashboard = shards_core::monitoring::MonitoringDashboard::new();
+        dashboard.run().await.map_err(|e| format!("Dashboard error: {}", e))
+    })?;
+
+    info!(event = "cli.monitor_completed");
+    Ok(())
+}
+
+fn handle_export_command(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>> {
+    let output_path = matches.get_one::<String>("output")
+        .ok_or("Output path is required")?;
+    let format_str = matches.get_one::<String>("format").map(|s| s.as_str()).unwrap_or("json");
+    let export_history = matches.get_flag("history");
+    let days = matches.get_one::<u64>("days").copied().unwrap_or(7);
+
+    info!(
+        event = "cli.export_started",
+        output_path = output_path,
+        format = format_str,
+        export_history = export_history,
+        days = days
+    );
+
+    let format = format_str.parse::<shards_core::health::export::ExportFormat>()
+        .map_err(|e| format!("Invalid export format: {}", e))?;
+
+    let output_path = std::path::Path::new(output_path);
+
+    if export_history {
+        shards_core::health::export::export_health_history(output_path, format, days)?;
+        println!("✅ Health history exported to: {}", output_path.display());
+        println!("   Format: {:?}", format_str);
+        println!("   Days: {}", days);
+    } else {
+        shards_core::health::export::export_current_health(output_path, format)?;
+        println!("✅ Current health status exported to: {}", output_path.display());
+        println!("   Format: {:?}", format_str);
+    }
+
+    info!(
+        event = "cli.export_completed",
+        output_path = ?output_path,
+        export_history = export_history
+    );
+
+    Ok(())
 }
 
 #[cfg(test)]

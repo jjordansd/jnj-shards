@@ -20,6 +20,7 @@ pub mod files;
 pub mod git;
 pub mod health;
 pub mod logging;
+pub mod monitoring;
 pub mod process;
 pub mod sessions;
 pub mod terminal;

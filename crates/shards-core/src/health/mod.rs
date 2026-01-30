@@ -3,6 +3,7 @@ pub mod handler;
 pub mod operations;
 pub mod storage;
 pub mod types;
+pub mod export;
 
 // Re-export commonly used types
 pub use errors::HealthError;
